@@ -11,26 +11,34 @@ from . import __version__
 from . import rm
 
 PROTECTED = ("critical", "service", "explorer")
-MAX_FILES = 2000
+# Names Windows itself relies on. Restart Manager classification is not trusted alone.
+DENY_NAMES = {"csrss", "wininit", "winlogon", "lsass", "smss", "services", "svchost", "dwm",
+              "system", "registry", "msmpeng", "explorer"}
+
+
+def _base(s):
+    s = (s or "").replace("/", "\\").rsplit("\\", 1)[-1].lower()
+    return s[:-4] if s.endswith(".exe") else s
 
 
 def collect(path):
     """Every program holding path (or any file inside it) open."""
     seen = {}
-    targets = rm.expand_targets(path)
+    targets, truncated = rm.scan_targets(path)
     # Restart Manager copes with batches; keep them modest.
     for i in range(0, len(targets), 200):
         for p in rm.lockers(targets[i:i + 200]):
             seen.setdefault(p["pid"], p)
     for p in seen.values():
         p["exe"] = rm.exe_path(p["pid"])
-        p["protected"] = p["type"] in PROTECTED or p["pid"] in (0, 4, os.getpid())
-    return sorted(seen.values(), key=lambda p: p["pid"])
+        p["protected"] = (p["type"] in PROTECTED or p["pid"] in (0, 4, os.getpid())
+                          or _base(p["name"]) in DENY_NAMES or _base(p.get("exe")) in DENY_NAMES)
+    return sorted(seen.values(), key=lambda p: p["pid"]), truncated
 
 
-def _report(path, procs):
+def _report(path, procs, truncated=False):
     return {"path": os.path.abspath(path), "locked": bool(procs), "count": len(procs),
-            "truncated": os.path.isdir(path) and len(rm.expand_targets(path)) >= MAX_FILES,
+            "truncated": truncated,
             "holders": procs}
 
 
@@ -76,16 +84,19 @@ def main(argv=None, out=None, sleep=time.sleep, now=time.monotonic):
     if not os.path.exists(a.path):
         return _fail(f"{a.path}: no such file or folder", a.json, out)
     try:
-        procs = collect(a.path)
+        procs, truncated = collect(a.path)
         if a.wait and procs:
             end = now() + a.wait
             while procs and now() < end:
                 sleep(1)
-                procs = collect(a.path)
+                procs, truncated = collect(a.path)
     except OSError as e:
         return _fail(str(e), a.json, out)
 
     killed = []
+    if a.kill and procs and truncated:
+        return _fail(f"folder has more than {rm.MAX_FILES} files and only the first {rm.MAX_FILES} were checked, "
+                     "so --kill is refused. Point it at a smaller folder or a single file.", a.json, out)
     if a.kill and procs:
         crit = [p for p in procs if p["protected"]]
         if crit:
@@ -93,7 +104,7 @@ def main(argv=None, out=None, sleep=time.sleep, now=time.monotonic):
                 print(("" if a.json else "\n") + "Refusing to close services, explorer or critical programs: "
                       + ", ".join(f"{p['name']} ({p['pid']})" for p in crit), file=sys.stderr)
             if a.json:
-                print(json.dumps(_report(a.path, procs), indent=2), file=out)
+                print(json.dumps(_report(a.path, procs, truncated), indent=2), file=out)
             return 3
         if not a.quiet and not a.json:
             _print_human(a.path, procs, out)
@@ -110,11 +121,11 @@ def main(argv=None, out=None, sleep=time.sleep, now=time.monotonic):
                 print(f"could not close {p['name']} ({p['pid']}): {(r.stderr or r.stdout).strip()}", file=sys.stderr)
         sleep(0.5)
         try:
-            procs = collect(a.path)
+            procs, truncated = collect(a.path)
         except OSError as e:
             return _fail(str(e), a.json, out)
         if a.json:
-            rep = _report(a.path, procs)
+            rep = _report(a.path, procs, truncated)
             rep["closed"] = killed
             print(json.dumps(rep, indent=2), file=out)
         elif not a.quiet:
@@ -125,9 +136,11 @@ def main(argv=None, out=None, sleep=time.sleep, now=time.monotonic):
 
     if not a.quiet:
         if a.json:
-            print(json.dumps(_report(a.path, procs), indent=2), file=out)
+            print(json.dumps(_report(a.path, procs, truncated), indent=2), file=out)
         else:
             _print_human(a.path, procs, out)
+            if truncated:
+                print(f"\nNote: only the first {rm.MAX_FILES} files in this folder were checked.", file=out)
     return 1 if procs else 0
 
 

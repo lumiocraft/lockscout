@@ -79,17 +79,28 @@ def lockers(paths):
         rm.RmEndSession(session)
 
 
-def expand_targets(path):
-    """A folder means every file inside it (recursively, capped)."""
+MAX_FILES = 2000
+
+
+def scan_targets(path, limit=None):
+    """Files to check for path, and whether the folder has more files than were checked.
+
+    A folder means every file inside it (recursively). truncated is True only when at
+    least one more file exists beyond the limit."""
+    limit = MAX_FILES if limit is None else limit
     if os.path.isdir(path):
         found = []
         for d, _, files in os.walk(path):
             for f in files:
+                if len(found) >= limit:
+                    return found, True
                 found.append(os.path.join(d, f))
-                if len(found) >= 2000:
-                    return found
-        return found or [path]
-    return [path]
+        return (found or [path]), False
+    return [path], False
+
+
+def expand_targets(path):
+    return scan_targets(path)[0]
 
 
 def exe_path(pid):

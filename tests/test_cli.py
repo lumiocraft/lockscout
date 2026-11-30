@@ -24,10 +24,10 @@ class Fake:
         return mock.Mock(returncode=0, stdout="", stderr="")
 
 
-def invoke(argv, fake, stdin="", **kw):
+def invoke(argv, fake, stdin="", exe=r"C:\x.exe", **kw):
     out = io.StringIO()
     with mock.patch.object(rm, "IS_WINDOWS", True), mock.patch.object(rm, "lockers", fake.lockers), \
-         mock.patch.object(rm, "exe_path", lambda pid: r"C:\x.exe"), mock.patch("subprocess.run", fake.run), \
+         mock.patch.object(rm, "exe_path", lambda pid: exe), mock.patch("subprocess.run", fake.run), \
          mock.patch("builtins.input", lambda _="": stdin), mock.patch("sys.stderr", io.StringIO()) as err:
         code = cli.main(argv, out=out, sleep=lambda s: None, **kw)
     return code, out.getvalue(), err.getvalue()
@@ -143,6 +143,53 @@ class T(unittest.TestCase):
         fake.lockers = lambda paths: (seen.extend(paths), orig(paths))[1]
         invoke([d], fake)
         self.assertEqual([os.path.basename(p) for p in seen], ["a.txt"])
+
+    def _big_folder(self, n):
+        d = tempfile.mkdtemp()
+        for i in range(n):
+            open(os.path.join(d, f"f{i}.txt"), "w").close()
+        return d
+
+    def test_exactly_at_limit_is_not_truncated(self):
+        d = self._big_folder(5)
+        with mock.patch.object(rm, "MAX_FILES", 5):
+            code, out, _ = invoke([d, "--json"], Fake([proc(9)]))
+        self.assertFalse(json.loads(out)["truncated"])
+
+    def test_over_limit_is_truncated(self):
+        d = self._big_folder(6)
+        with mock.patch.object(rm, "MAX_FILES", 5):
+            code, out, _ = invoke([d, "--json"], Fake([proc(9)]))
+        self.assertTrue(json.loads(out)["truncated"])
+
+    def test_kill_refused_when_truncated(self):
+        d = self._big_folder(6)
+        fake = Fake([proc(9)])
+        with mock.patch.object(rm, "MAX_FILES", 5):
+            code, out, _ = invoke([d, "--kill", "--yes", "--json"], fake)
+        self.assertEqual(code, 2)
+        self.assertIn("refused", json.loads(out)["error"])
+        self.assertEqual(fake.killed, [])
+
+    def test_truncated_human_output_warns(self):
+        d = self._big_folder(6)
+        with mock.patch.object(rm, "MAX_FILES", 5):
+            code, out, _ = invoke([d], Fake([]))
+        self.assertIn("only the first 5 files", out)
+
+    def test_denylist_protects_by_name_even_if_rm_says_application(self):
+        for n, exe in [("Windows Logon", r"C:\Windows\System32\winlogon.exe"),
+                       ("x", r"C:\Windows\System32\LSASS.EXE"), ("Service Host", r"C:\Windows\System32\svchost.exe"),
+                       ("MsMpEng.exe", r"C:\ProgramData\x\MsMpEng.exe")]:
+            fake = Fake([proc(500, name=n, typ="application", exe=exe)])
+            code, out, _ = invoke([self.f, "--kill", "--yes", "--json"], fake, exe=exe)
+            self.assertEqual(code, 3, n)
+            self.assertEqual(fake.killed, [], n)
+
+    def test_normal_program_not_denied(self):
+        fake = Fake([proc(500, name="Notepad", exe=r"C:\Windows\notepad.exe")])
+        code, out, _ = invoke([self.f, "--kill", "--yes", "--json"], fake, exe=r"C:\Windows\notepad.exe")
+        self.assertEqual(code, 0)
 
 
 if __name__ == "__main__":

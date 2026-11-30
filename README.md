@@ -6,7 +6,7 @@
 
 `lumio-unlock` asks Windows itself (the Restart Manager API, the same one installers use) which programs hold a file or a whole folder open, and prints their name, PID and path. It works from a terminal or a script, with JSON output. It can close them too, but only after asking.
 
-No dependencies. Windows 7 and newer, Python 3.10 or newer. Made to be used from scripts: one JSON object, stable exit codes, `--wait`.
+No dependencies. Windows 10 or newer with Python 3.10 or newer (what CI tests). Made to be used from scripts: one JSON object, stable exit codes, `--wait`.
 
 ## Install
 
@@ -30,7 +30,7 @@ lumio-unlock report.xlsx --kill        # asks before closing the programs
 | 0 | nothing holds it open (or `--kill` / `--wait` freed it) |
 | 1 | something still holds it, or you answered no, or `--wait` ran out |
 | 2 | error: path does not exist, not Windows, bad options |
-| 3 | `--kill` refused because a service, Explorer or another protected program holds it |
+| 3 | `--kill` refused because a service, Explorer, a Windows system process or another protected program holds it |
 
 A path that does not exist is an error (2), never "free", so a typo cannot pass a script check.
 
@@ -48,6 +48,8 @@ $r.holders | ForEach-Object { "$($_.name) $($_.pid) $($_.exe)" }
 ```
 
 ### JSON
+
+Example shape, not a real capture (the real capture is in Screenshots below). It uses made-up values:
 
 ```json
 {
@@ -67,7 +69,7 @@ $r.holders | ForEach-Object { "$($_.name) $($_.pid) $($_.exe)" }
 ## Safety
 
 - It never kills anything unless you pass `--kill`, and then it asks (unless you add `--yes`; with `--json` or `-q` `--yes` is required, since nobody could answer).
-- It refuses to kill services, Explorer, critical system processes, PID 0 and 4, and itself. One protected holder blocks the whole `--kill` (exit 3), nothing is closed.
+- It refuses to kill anything Windows reports as a service, Explorer or critical process, anything on a built-in name list (csrss, wininit, winlogon, lsass, smss, services, svchost, dwm, System, Registry, MsMpEng, explorer), PID 0 and 4, and itself. One protected holder blocks the whole `--kill` (exit 3), nothing is closed.
 - After `--kill` it checks again and reports what still holds the file.
 - Unsaved work in a closed program is lost. Look at the list first.
 
@@ -87,7 +89,8 @@ Real output from a `windows-latest` GitHub Actions runner. A separate program ho
 
 - Windows only. It reports what the Restart Manager reports: processes that hold a handle through the Win32 file APIs. Locks by the kernel itself (System, PID 4) show as protected.
 - Processes of other users or elevated programs may be listed but cannot be closed without an administrator terminal. Closing then fails and the output says so.
-- Folders: the first 2000 files are checked.
+- Folders: only the first 2000 files are checked. If a folder has more, `truncated` is true, the human output says so, and `--kill` is refused (exit 2) because it could not know what else holds the folder.
+- Tested on a real runner only with a plain Python process holding a single file. Services, Explorer and other protected holders, programs run by another user or elevated, and real folder scans are covered by unit tests with a fake Restart Manager, not by a real-Windows run.
 
 ## Develop
 
