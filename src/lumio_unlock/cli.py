@@ -21,6 +21,16 @@ def _base(s):
     return s[:-4] if s.endswith(".exe") else s
 
 
+def _in_system32(exe):
+    """True when exe lives under %SystemRoot%\\System32 (or SysWOW64). Case-insensitive."""
+    if not exe:
+        return False
+    root = os.environ.get("SystemRoot") or os.environ.get("windir") or r"C:\Windows"
+    norm = lambda s: s.replace("/", "\\").rstrip("\\").lower()
+    e = norm(exe)
+    return any(e.startswith(norm(root) + "\\" + d + "\\") for d in ("system32", "syswow64"))
+
+
 def collect(path):
     """Every program holding path (or any file inside it) open."""
     seen = {}
@@ -32,7 +42,8 @@ def collect(path):
     for p in seen.values():
         p["exe"] = rm.exe_path(p["pid"])
         p["protected"] = (p["type"] in PROTECTED or p["pid"] in (0, 4, os.getpid())
-                          or _base(p["name"]) in DENY_NAMES or _base(p.get("exe")) in DENY_NAMES)
+                          or _base(p["name"]) in DENY_NAMES or _base(p.get("exe")) in DENY_NAMES
+                          or _in_system32(p.get("exe")))
     return sorted(seen.values(), key=lambda p: p["pid"]), truncated
 
 

@@ -186,6 +186,20 @@ class T(unittest.TestCase):
             self.assertEqual(code, 3, n)
             self.assertEqual(fake.killed, [], n)
 
+    def test_system32_exe_is_protected(self):
+        for exe in [r"C:\Windows\System32\notepad.exe", r"c:\windows\system32\wbem\x.exe",
+                    r"C:\WINDOWS\SysWOW64\foo.exe"]:
+            fake = Fake([proc(600, name="Something", exe=exe)])
+            code, out, _ = invoke([self.f, "--kill", "--yes", "--json"], fake, exe=exe)
+            self.assertEqual(code, 3, exe)
+            self.assertEqual(fake.killed, [], exe)
+
+    def test_system32_lookalike_not_protected(self):
+        for exe in [r"C:\Users\me\System32\a.exe", r"C:\Windows\System32x\a.exe", r"D:\Tools\Windows\System32\a.exe"]:
+            fake = Fake([proc(601, name="Thing", exe=exe)])
+            code, out, _ = invoke([self.f, "--kill", "--yes", "--json"], fake, exe=exe)
+            self.assertEqual(code, 0, exe)
+
     def test_normal_program_not_denied(self):
         fake = Fake([proc(500, name="Notepad", exe=r"C:\Windows\notepad.exe")])
         code, out, _ = invoke([self.f, "--kill", "--yes", "--json"], fake, exe=r"C:\Windows\notepad.exe")
