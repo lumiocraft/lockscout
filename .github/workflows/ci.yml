@@ -36,7 +36,7 @@ jobs:
             Write-Host "$ lumio-unlock $($a -join ' ')"; Write-Host $o; Write-Host "(exit code $c)"
             return $c
           }
-          function Expect($want, $c, $what) { if ($c -ne $want) { $script:log | Out-File -Encoding utf8 real-output.txt; throw "$what: want exit $want, got $c" } }
+          function Expect($want, $c, $what) { if ($c -ne $want) { $script:log | Out-File -Encoding utf8 real-output.txt; throw "${what}: want exit $want, got $c" } }
           Expect 1 (Run 'demo-report.docx') 'locked file'
           Expect 1 (Run 'demo-report.docx','--json') 'json locked file'
           Expect 1 (Run 'demo-report.docx','--wait','2') 'wait timeout'
