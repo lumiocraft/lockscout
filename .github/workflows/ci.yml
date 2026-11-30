@@ -22,7 +22,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Continue'
           Set-Content demo-report.docx "draft"
-          $p = Start-Process python -ArgumentList '-c','f=open("demo-report.docx","a"); import time; time.sleep(120)' -PassThru -WindowStyle Hidden
+          Set-Content holder.py "f = open('demo-report.docx', 'a')`nimport time`ntime.sleep(180)"
+          $p = Start-Process python -ArgumentList 'holder.py' -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 4
           Write-Host "holder alive: $(-not $p.HasExited) pid $($p.Id)"
           $script:log = @()
