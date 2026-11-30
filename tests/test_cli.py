@@ -1,0 +1,149 @@
+"""CLI behaviour with a fake Restart Manager, so these run on every OS."""
+import io, json, os, tempfile, unittest
+from unittest import mock
+
+from lumio_unlock import cli, rm
+
+
+def proc(pid, name="WINWORD.EXE", typ="application", exe=r"C:\Office\WINWORD.EXE"):
+    return {"pid": pid, "name": name, "type": typ, "service": None, "exe": exe}
+
+
+class Fake:
+    """Pretends to be Windows with some programs holding a file."""
+    def __init__(self, holders):
+        self.holders = list(holders)
+        self.killed = []
+
+    def lockers(self, paths):
+        return [dict(p) for p in self.holders]
+
+    def run(self, cmd, **kw):
+        pid = int(cmd[2]); self.killed.append(pid)
+        self.holders = [p for p in self.holders if p["pid"] != pid]
+        return mock.Mock(returncode=0, stdout="", stderr="")
+
+
+def invoke(argv, fake, stdin="", **kw):
+    out = io.StringIO()
+    with mock.patch.object(rm, "IS_WINDOWS", True), mock.patch.object(rm, "lockers", fake.lockers), \
+         mock.patch.object(rm, "exe_path", lambda pid: r"C:\x.exe"), mock.patch("subprocess.run", fake.run), \
+         mock.patch("builtins.input", lambda _="": stdin), mock.patch("sys.stderr", io.StringIO()) as err:
+        code = cli.main(argv, out=out, sleep=lambda s: None, **kw)
+    return code, out.getvalue(), err.getvalue()
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.mkdtemp()
+        self.f = os.path.join(d, "report.docx")
+        open(self.f, "w").close()
+
+    def test_free_exit_0(self):
+        code, out, _ = invoke([self.f], Fake([]))
+        self.assertEqual(code, 0)
+        self.assertIn("Nothing is holding it open", out)
+
+    def test_locked_exit_1_and_lists_program(self):
+        code, out, _ = invoke([self.f], Fake([proc(1234)]))
+        self.assertEqual(code, 1)
+        self.assertIn("WINWORD.EXE", out)
+        self.assertIn("1234", out)
+
+    def test_json_shape(self):
+        code, out, _ = invoke([self.f, "--json"], Fake([proc(1234)]))
+        d = json.loads(out)
+        self.assertEqual(code, 1)
+        self.assertTrue(d["locked"]); self.assertEqual(d["count"], 1)
+        h = d["holders"][0]
+        self.assertEqual((h["pid"], h["name"], h["protected"]), (1234, "WINWORD.EXE", False))
+
+    def test_json_free(self):
+        code, out, _ = invoke([self.f, "--json"], Fake([]))
+        d = json.loads(out)
+        self.assertEqual((code, d["locked"], d["holders"]), (0, False, []))
+
+    def test_missing_path_is_error_not_free(self):
+        code, out, err = invoke([self.f + ".nope"], Fake([]))
+        self.assertEqual(code, 2)
+        self.assertIn("no such file", err)
+        code, out, _ = invoke([self.f + ".nope", "--json"], Fake([]))
+        self.assertEqual(code, 2)
+        self.assertIn("error", json.loads(out))
+
+    def test_quiet_prints_nothing(self):
+        code, out, err = invoke([self.f, "-q"], Fake([proc(5)]))
+        self.assertEqual((code, out), (1, ""))
+
+    def test_protected_flag(self):
+        _, out, _ = invoke([self.f, "--json"], Fake([proc(8, "svchost.exe", "service")]))
+        self.assertTrue(json.loads(out)["holders"][0]["protected"])
+
+    def test_kill_refuses_protected(self):
+        fake = Fake([proc(1234), proc(8, "svchost.exe", "service")])
+        code, _, err = invoke([self.f, "--kill", "--yes"], fake)
+        self.assertEqual(code, 3)
+        self.assertEqual(fake.killed, [])
+        self.assertIn("svchost.exe", err)
+
+    def test_kill_asks_and_declines(self):
+        fake = Fake([proc(1234)])
+        code, _, _ = invoke([self.f, "--kill"], fake, stdin="n")
+        self.assertEqual((code, fake.killed), (1, []))
+
+    def test_kill_yes_frees_it(self):
+        fake = Fake([proc(1234)])
+        code, out, _ = invoke([self.f, "--kill", "--yes"], fake)
+        self.assertEqual((code, fake.killed), (0, [1234]))
+        self.assertIn("Now free", out)
+
+    def test_kill_json_needs_yes(self):
+        fake = Fake([proc(1234)])
+        code, _, _ = invoke([self.f, "--kill", "--json"], fake)
+        self.assertEqual((code, fake.killed), (2, []))
+
+    def test_kill_json_reports_closed(self):
+        fake = Fake([proc(1234)])
+        code, out, _ = invoke([self.f, "--kill", "--yes", "--json"], fake)
+        d = json.loads(out)
+        self.assertEqual((code, d["closed"], d["locked"]), (0, [1234], False))
+
+    def test_never_kills_own_pid(self):
+        fake = Fake([proc(os.getpid())])
+        code, _, _ = invoke([self.f, "--kill", "--yes"], fake)
+        self.assertEqual((code, fake.killed), (3, []))
+
+    def test_wait_until_free(self):
+        fake = Fake([proc(7)])
+        calls = {"n": 0}
+        orig = fake.lockers
+        def lockers(paths):
+            calls["n"] += 1
+            return orig(paths) if calls["n"] < 3 else []
+        fake.lockers = lockers
+        t = iter(range(0, 100))
+        code, out, _ = invoke([self.f, "--wait", "30"], fake, now=lambda: next(t))
+        self.assertEqual(code, 0)
+        self.assertGreaterEqual(calls["n"], 3)
+
+    def test_wait_times_out(self):
+        t = iter(range(0, 100))
+        code, _, _ = invoke([self.f, "--wait", "3"], Fake([proc(7)]), now=lambda: next(t))
+        self.assertEqual(code, 1)
+
+    def test_kill_and_wait_together_rejected(self):
+        code, _, err = invoke([self.f, "--kill", "--wait", "5"], Fake([]))
+        self.assertEqual(code, 2)
+
+    def test_folder_scan_uses_files_inside(self):
+        d = tempfile.mkdtemp(); open(os.path.join(d, "a.txt"), "w").close()
+        seen = []
+        fake = Fake([proc(9)])
+        orig = fake.lockers
+        fake.lockers = lambda paths: (seen.extend(paths), orig(paths))[1]
+        invoke([d], fake)
+        self.assertEqual([os.path.basename(p) for p in seen], ["a.txt"])
+
+
+if __name__ == "__main__":
+    unittest.main()

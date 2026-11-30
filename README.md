@@ -1,10 +1,12 @@
 # lumio-unlock
 
+[![CI](https://github.com/lumiocraft/lumio-unlock/actions/workflows/ci.yml/badge.svg)](https://github.com/lumiocraft/lumio-unlock/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue) ![Windows](https://img.shields.io/badge/platform-Windows-0078d6) [![Release](https://img.shields.io/github/v/release/lumiocraft/lumio-unlock)](https://github.com/lumiocraft/lumio-unlock/releases)
+
 "The action can't be completed because the file is open in another program." Which program? Windows will not tell you.
 
 `lumio-unlock` asks Windows itself (the Restart Manager API, the same one installers use) which programs hold a file or a whole folder open, and prints their name, PID and path. It works from a terminal or a script, with JSON output. It can close them too, but only after asking.
 
-No dependencies. Windows 7 and newer, Python 3.8 or newer.
+No dependencies. Windows 7 and newer, Python 3.10 or newer. Made to be used from scripts: one JSON object, stable exit codes, `--wait`.
 
 ## Install
 
@@ -17,21 +19,67 @@ pip install git+https://github.com/lumiocraft/lumio-unlock
 ```
 lumio-unlock C:\path\to\file.docx
 lumio-unlock C:\Projects\site          # every file inside the folder
-lumio-unlock report.xlsx --json        # for scripts
+lumio-unlock report.xlsx --json        # one JSON object, for scripts
+lumio-unlock report.xlsx -q            # no output, only the exit code
+lumio-unlock build --wait 60           # wait up to 60 s for the lock to clear
 lumio-unlock report.xlsx --kill        # asks before closing the programs
 ```
 
-Exit code is 0 when nothing holds it, 1 when something does, 2 on errors. That makes it easy to use in a build script before deleting or moving a folder.
+| Exit code | Meaning |
+|---|---|
+| 0 | nothing holds it open (or `--kill` / `--wait` freed it) |
+| 1 | something still holds it, or you answered no, or `--wait` ran out |
+| 2 | error: path does not exist, not Windows, bad options |
+| 3 | `--kill` refused because a service, Explorer or another protected program holds it |
+
+A path that does not exist is an error (2), never "free", so a typo cannot pass a script check.
+
+### In a script
+
+```powershell
+lumio-unlock dist\app.exe --wait 30
+if ($LASTEXITCODE -ne 0) { throw "app.exe is still in use" }
+Remove-Item dist\app.exe
+```
+
+```powershell
+$r = lumio-unlock C:\Projects\site --json | ConvertFrom-Json
+$r.holders | ForEach-Object { "$($_.name) $($_.pid) $($_.exe)" }
+```
+
+### JSON
+
+```json
+{
+  "path": "C:\\Users\\me\\report.docx",
+  "locked": true,
+  "count": 1,
+  "truncated": false,
+  "holders": [
+    {"pid": 4120, "name": "Microsoft Word", "type": "application", "service": null,
+     "exe": "C:\\Program Files\\Office\\WINWORD.EXE", "protected": false}
+  ]
+}
+```
+
+`truncated` is true when a folder has more than 2000 files and only the first 2000 were checked. Errors are `{"error": "..."}` with exit code 2. After `--kill --yes --json`, `closed` lists the PIDs that were ended.
 
 ## Safety
 
-- It never kills anything unless you pass `--kill`, and then it asks (unless you add `--yes`).
-- It refuses to kill services, Explorer and critical system processes.
+- It never kills anything unless you pass `--kill`, and then it asks (unless you add `--yes`; with `--json` or `-q` `--yes` is required, since nobody could answer).
+- It refuses to kill services, Explorer, critical system processes, PID 0 and 4, and itself. One protected holder blocks the whole `--kill` (exit 3), nothing is closed.
+- After `--kill` it checks again and reports what still holds the file.
 - Unsaved work in a closed program is lost. Look at the list first.
 
 ## Screenshots
 
-See the `docs` folder: real output captured from a Windows runner in CI.
+SCREENSHOTS_PLACEHOLDER
+
+## Limits
+
+- Windows only. It reports what the Restart Manager reports: processes that hold a handle through the Win32 file APIs. Locks by the kernel itself (System, PID 4) show as protected.
+- Processes of other users or elevated programs may be listed but cannot be closed without an administrator terminal. Closing then fails and the output says so.
+- Folders: the first 2000 files are checked.
 
 ## Develop
 
@@ -40,6 +88,8 @@ pip install -e .
 python -m unittest discover -s tests -v
 ```
 
-The tests include a real lock: the test opens a file and checks that its own process is reported. CI runs them on Windows.
+The CLI logic (exit codes, JSON, `--wait`, kill rules) is tested on every OS with a fake Restart Manager. On Windows the tests also take a real lock and check that their own process is reported, and CI runs a demo with a separate program holding a file.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and [SECURITY.md](SECURITY.md).
 
 MIT licensed. Made by Lumio.

@@ -3,6 +3,7 @@ on: [push, pull_request]
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: ["3.10", "3.12"]
@@ -15,16 +16,32 @@ jobs:
       - run: pip install -e .
       - run: python -m unittest discover -s tests -v
       - run: lumio-unlock --help
-      - name: demo (a program holding a file open)
-        if: runner.os == 'Windows'
+      - name: Real lock on Windows (held by another program)
+        if: runner.os == 'Windows' && matrix.python == '3.12'
         shell: pwsh
-        continue-on-error: true
         run: |
+          $ErrorActionPreference = 'Continue'
           Set-Content demo-report.docx "draft"
-          $p = Start-Process python -ArgumentList '-c','f=open("demo-report.docx","a"); import time; time.sleep(40)' -PassThru
+          $p = Start-Process python -ArgumentList '-c','f=open("demo-report.docx","a"); import time; time.sleep(120)' -PassThru -WindowStyle Hidden
           Start-Sleep -Seconds 4
-          Write-Host '$ lumio-unlock demo-report.docx'
-          lumio-unlock demo-report.docx
-          Write-Host '$ lumio-unlock demo-report.docx --json'
-          lumio-unlock demo-report.docx --json
-          Stop-Process -Id $p.Id -Force
+          $log = @()
+          $run = { param($cmd) $script:log += "$ $cmd"; $o = Invoke-Expression "$cmd 2>&1" | Out-String; $script:log += $o.TrimEnd(); $script:log += "(exit code $LASTEXITCODE)"; $script:log += ""; $global:code = $LASTEXITCODE }
+          & $run 'lumio-unlock demo-report.docx'
+          if ($code -ne 1) { throw "locked file must exit 1, got $code" }
+          & $run 'lumio-unlock demo-report.docx --json'
+          if ($code -ne 1) { throw "json: locked file must exit 1, got $code" }
+          & $run 'lumio-unlock demo-report.docx --wait 2'
+          if ($code -ne 1) { throw "wait must time out with 1, got $code" }
+          & $run 'lumio-unlock missing.docx'
+          if ($code -ne 2) { throw "missing path must exit 2, got $code" }
+          & $run 'lumio-unlock demo-report.docx --kill --yes'
+          if ($code -ne 0) { throw "kill must free the file, got $code" }
+          & $run 'lumio-unlock demo-report.docx'
+          if ($code -ne 0) { throw "freed file must exit 0, got $code" }
+          $log | Out-File -Encoding utf8 real-output.txt
+          Get-Content real-output.txt
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows' && matrix.python == '3.12'
+        with:
+          name: real-output
+          path: real-output.txt
