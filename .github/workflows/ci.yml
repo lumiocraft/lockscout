@@ -15,3 +15,16 @@ jobs:
       - run: pip install -e .
       - run: python -m unittest discover -s tests -v
       - run: lumio-unlock --help
+      - name: demo (a program holding a file open)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Set-Content demo-report.docx "draft"
+          $p = Start-Process python -ArgumentList '-c','f=open("demo-report.docx","a"); import time; time.sleep(40)' -PassThru
+          Start-Sleep -Seconds 4
+          Write-Host '$ lumio-unlock demo-report.docx'
+          lumio-unlock demo-report.docx
+          Write-Host '$ lumio-unlock demo-report.docx --json'
+          lumio-unlock demo-report.docx --json
+          Stop-Process -Id $p.Id -Force
