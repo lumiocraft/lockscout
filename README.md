@@ -9,7 +9,7 @@ No dependencies. Windows 7 and newer, Python 3.8 or newer.
 ## Install
 
 ```
-pip install git+https://github.com/botyoiu852/lumio-unlock
+pip install git+https://github.com/lumiocraft/lumio-unlock
 ```
 
 ## Use
