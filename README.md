@@ -73,7 +73,15 @@ $r.holders | ForEach-Object { "$($_.name) $($_.pid) $($_.exe)" }
 
 ## Screenshots
 
-SCREENSHOTS_PLACEHOLDER
+Real output from a `windows-latest` GitHub Actions runner. A separate program holds `demo-report.docx` open, and `lumio-unlock` asks the Windows Restart Manager who it is. The runner's folder is shortened to `~` in the JSON image, nothing else is edited. The raw log is the `real-output` artifact of the CI run.
+
+![Who holds the file](docs/locked.png)
+
+![JSON for scripts](docs/json.png)
+
+![Close the holder, then the file is free](docs/kill.png)
+
+![A missing path is an error, not "free"](docs/missing.png)
 
 ## Limits
 
