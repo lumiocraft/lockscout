@@ -1,6 +1,6 @@
 # lumio-unlock
 
-[![CI](https://github.com/lumiocraft/lumio-unlock/actions/workflows/ci.yml/badge.svg)](https://github.com/lumiocraft/lumio-unlock/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue) ![Windows](https://img.shields.io/badge/platform-Windows-0078d6) [![Release](https://img.shields.io/github/v/release/lumiocraft/lumio-unlock)](https://github.com/lumiocraft/lumio-unlock/releases)
+[![CI](https://github.com/lumiocraft/lumio-unlock/actions/workflows/ci.yml/badge.svg)](https://github.com/lumiocraft/lumio-unlock/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-2ea44f) ![Windows](https://img.shields.io/badge/platform-Windows-555555) [![Release](https://img.shields.io/github/v/release/lumiocraft/lumio-unlock?color=555555)](https://github.com/lumiocraft/lumio-unlock/releases)
 
 "The action can't be completed because the file is open in another program." Which program? Windows will not tell you.
 
