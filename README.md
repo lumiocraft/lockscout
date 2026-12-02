@@ -104,3 +104,7 @@ The CLI logic (exit codes, JSON, `--wait`, kill rules) is tested on every OS wit
 See [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md) and [SECURITY.md](SECURITY.md).
 
 MIT licensed. Made by Lumio.
+
+---
+
+Made by Lumiocraft - https://github.com/lumiocraft
