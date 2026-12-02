@@ -1,28 +1,28 @@
-# lumio-unlock
+# lockscout
 
-[![CI](https://github.com/lumiocraft/lumio-unlock/actions/workflows/ci.yml/badge.svg)](https://github.com/lumiocraft/lumio-unlock/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-2ea44f) ![Windows](https://img.shields.io/badge/platform-Windows-555555) [![Release](https://img.shields.io/github/v/release/lumiocraft/lumio-unlock?color=555555)](https://github.com/lumiocraft/lumio-unlock/releases)
+[![CI](https://github.com/lumiocraft/lockscout/actions/workflows/ci.yml/badge.svg)](https://github.com/lumiocraft/lockscout/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-2ea44f) ![Windows](https://img.shields.io/badge/platform-Windows-555555) [![Release](https://img.shields.io/github/v/release/lumiocraft/lockscout?color=555555)](https://github.com/lumiocraft/lockscout/releases)
 
 "The action can't be completed because the file is open in another program." Which program? Windows will not tell you.
 
-`lumio-unlock` asks Windows itself (the Restart Manager API, the same one installers use) which programs hold a file or a whole folder open, and prints their name, PID and path. It works from a terminal or a script, with JSON output. It can close them too, but only after asking.
+`lockscout` asks Windows itself (the Restart Manager API, the same one installers use) which programs hold a file or a whole folder open, and prints their name, PID and path. It works from a terminal or a script, with JSON output. It can close them too, but only after asking.
 
 No dependencies. Windows 10 or newer with Python 3.10 or newer (what CI tests). Made to be used from scripts: one JSON object, stable exit codes, `--wait`.
 
 ## Install
 
 ```
-pip install git+https://github.com/lumiocraft/lumio-unlock
+pip install git+https://github.com/lumiocraft/lockscout
 ```
 
 ## Use
 
 ```
-lumio-unlock C:\path\to\file.docx
-lumio-unlock C:\Projects\site          # every file inside the folder
-lumio-unlock report.xlsx --json        # one JSON object, for scripts
-lumio-unlock report.xlsx -q            # no output, only the exit code
-lumio-unlock build --wait 60           # wait up to 60 s for the lock to clear
-lumio-unlock report.xlsx --kill        # asks before closing the programs
+lockscout C:\path\to\file.docx
+lockscout C:\Projects\site          # every file inside the folder
+lockscout report.xlsx --json        # one JSON object, for scripts
+lockscout report.xlsx -q            # no output, only the exit code
+lockscout build --wait 60           # wait up to 60 s for the lock to clear
+lockscout report.xlsx --kill        # asks before closing the programs
 ```
 
 | Exit code | Meaning |
@@ -37,13 +37,13 @@ A path that does not exist is an error (2), never "free", so a typo cannot pass 
 ### In a script
 
 ```powershell
-lumio-unlock dist\app.exe --wait 30
+lockscout dist\app.exe --wait 30
 if ($LASTEXITCODE -ne 0) { throw "app.exe is still in use" }
 Remove-Item dist\app.exe
 ```
 
 ```powershell
-$r = lumio-unlock C:\Projects\site --json | ConvertFrom-Json
+$r = lockscout C:\Projects\site --json | ConvertFrom-Json
 $r.holders | ForEach-Object { "$($_.name) $($_.pid) $($_.exe)" }
 ```
 
@@ -75,7 +75,7 @@ Example shape, not a real capture (the real capture is in Screenshots below). It
 
 ## Screenshots
 
-Real output from a `windows-latest` GitHub Actions runner. A separate program holds `demo-report.docx` open, and `lumio-unlock` asks the Windows Restart Manager who it is. The runner's folder is shortened to `~` in the JSON image, nothing else is edited. The raw log is the `real-output` artifact of the CI run.
+Real output from a `windows-latest` GitHub Actions runner. A separate program holds `demo-report.docx` open, and `lockscout` asks the Windows Restart Manager who it is. The runner's folder is shortened to `~` in the JSON image, nothing else is edited. The raw log is the `real-output` artifact of the CI run.
 
 ![Who holds the file](docs/locked.png)
 

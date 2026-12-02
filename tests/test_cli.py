@@ -2,7 +2,7 @@
 import io, json, os, tempfile, unittest
 from unittest import mock
 
-from lumio_unlock import cli, rm
+from lockscout import cli, rm
 
 
 def proc(pid, name="WINWORD.EXE", typ="application", exe=r"C:\Office\WINWORD.EXE"):

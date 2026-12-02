@@ -1,6 +1,6 @@
 import os, subprocess, sys, tempfile, unittest
-from lumio_unlock import rm
-from lumio_unlock.cli import main
+from lockscout import rm
+from lockscout.cli import main
 
 class Portable(unittest.TestCase):
     def test_expand_file(self):

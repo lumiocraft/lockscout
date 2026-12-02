@@ -15,7 +15,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: pip install -e .
       - run: python -m unittest discover -s tests -v
-      - run: lumio-unlock --help
+      - run: lockscout --help
       - name: Real lock on Windows (held by another program)
         if: runner.os == 'Windows' && matrix.python == '3.12'
         shell: pwsh
@@ -28,13 +28,13 @@ jobs:
           Write-Host "holder alive: $(-not $p.HasExited) pid $($p.Id)"
           $script:log = @()
           function Run([string[]]$a) {
-            $o = (& lumio-unlock @a 2>&1 | Out-String).TrimEnd()
+            $o = (& lockscout @a 2>&1 | Out-String).TrimEnd()
             $c = $LASTEXITCODE
-            $script:log += "$ lumio-unlock $($a -join ' ')"
+            $script:log += "$ lockscout $($a -join ' ')"
             $script:log += $o
             $script:log += "(exit code $c)"
             $script:log += ""
-            Write-Host "$ lumio-unlock $($a -join ' ')"; Write-Host $o; Write-Host "(exit code $c)"
+            Write-Host "$ lockscout $($a -join ' ')"; Write-Host $o; Write-Host "(exit code $c)"
             return $c
           }
           function Expect($want, $c, $what) { if ($c -ne $want) { $script:log | Out-File -Encoding utf8 real-output.txt; throw "${what}: want exit $want, got $c" } }

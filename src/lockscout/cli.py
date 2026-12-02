@@ -75,7 +75,7 @@ def _fail(msg, as_json, out=None):
 
 def main(argv=None, out=None, sleep=time.sleep, now=time.monotonic):
     out = out or sys.stdout
-    ap = argparse.ArgumentParser(prog="lumio-unlock",
+    ap = argparse.ArgumentParser(prog="lockscout",
         description="Find which programs hold a file or folder open on Windows. "
                     "Exit codes: 0 free, 1 locked, 2 error, 3 refused to close a protected program.")
     ap.add_argument("path", help="file or folder")
@@ -91,7 +91,7 @@ def main(argv=None, out=None, sleep=time.sleep, now=time.monotonic):
     if a.kill and a.wait:
         return _fail("use either --kill or --wait, not both", a.json, out)
     if not rm.IS_WINDOWS:
-        return _fail("lumio-unlock works on Windows only (it uses the Restart Manager API).", a.json, out)
+        return _fail("lockscout works on Windows only (it uses the Restart Manager API).", a.json, out)
     if not os.path.exists(a.path):
         return _fail(f"{a.path}: no such file or folder", a.json, out)
     try:
